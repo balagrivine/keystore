@@ -1,0 +1,76 @@
+#include <stdint.h>
+#include <stdio.h>
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/txn.h"
+#include "../src/storage.h"
+
+void test_txn_begin(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+
+    int ret = txn_begin(&txn, wal);
+    assert(ret == 0);
+    assert(txn != NULL);
+    assert(txn->wal == wal);
+}
+
+void test_txn_put(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+
+    assert(txn_begin(&txn, wal) == 0);
+    assert(txn != NULL);
+
+    uint8_t *key = malloc(5);
+    memcpy(key, "hello", 5);
+
+    uint8_t *value = malloc(5);
+    memcpy(value, "world", 5);
+
+    int ret = txn_put(txn, key, value, 5, 5);
+    assert(ret == 0);
+
+    free(key);
+    free(value);
+}
+
+void test_txn_commit(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+
+    assert(txn_begin(&txn, wal) == 0);
+    assert(txn != NULL);
+
+    uint8_t *key = malloc(5);
+    memcpy(key, "hello", 5);
+
+    uint8_t *value = malloc(5);
+    memcpy(value, "world", 5);
+
+    assert(txn_put(txn, key, value, 5, 5) == 0);
+
+    int ret = txn_commit(txn);
+    assert(ret == 0);
+
+    free(key);
+}
+
+int main(void){
+    printf("Running transaction tests...\n");
+    test_txn_begin();
+    test_txn_put();
+    test_txn_commit();
+    printf("All tests completed successfully\n");
+}
