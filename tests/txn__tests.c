@@ -18,6 +18,8 @@ void test_txn_begin(){
     assert(ret == 0);
     assert(txn != NULL);
     assert(txn->wal == wal);
+
+    assert(txn_free(&txn) == 0);
 }
 
 void test_txn_put(){
@@ -41,6 +43,9 @@ void test_txn_put(){
 
     free(key);
     free(value);
+
+    assert(wal_close(wal) == 0);
+    assert(txn_free(&txn) == 0);
 }
 
 void test_txn_commit(){
@@ -65,6 +70,10 @@ void test_txn_commit(){
     assert(ret == 0);
 
     free(key);
+    assert(wal_close(wal) == 0);
+    assert(txn_free(&txn) == 0);
+
+    unlink(wal_path);
 }
 
 int main(void){

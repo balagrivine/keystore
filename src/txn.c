@@ -122,9 +122,6 @@ int txn_commit(txn_t *txn){
 
     if (wal_write(txn->wal, commit_buf, buf_size) == -1){
         free(commit_buf);
-        if(txn_abort(txn) != 0){
-            return -1;
-        }
 
         return -1;
     }

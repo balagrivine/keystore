@@ -107,4 +107,6 @@ int txn_commit(txn_t *txn);
  */
 int txn_abort(txn_t *txn);
 
+int txn_free(txn_t **txn);
+
 #endif /*__TXN_H__*/
