@@ -5,11 +5,12 @@
 #include <stdio.h>
 
 #include "codec.h"
+#include "engine.h"
 #include "storage.h"
 #include "txn.h"
 
-int txn_begin(txn_t **txn, write_ahead_log_t *wal){
-    if (!txn || !wal) return -1;
+int txn_begin(txn_t **txn, write_ahead_log_t *wal, memtable_t *memtable){
+    if (!txn || !wal || !memtable) return -1;
 
     *txn = calloc(1, sizeof(txn_t));
     if (!(*txn)) return -1;
@@ -29,6 +30,7 @@ int txn_begin(txn_t **txn, write_ahead_log_t *wal){
 
     (*txn)->state = ACTIVE;
     (*txn)->wal = wal;
+    (*txn)->memtable = memtable;
 
     return 0;
 }
@@ -126,6 +128,15 @@ int txn_commit(txn_t *txn){
         return -1;
     }
 
+    for (int i = 0; i < txn->num_ops; i++){
+        txn_op_t *op = &txn->ops[i];
+        int ret = memtable_insert(txn->memtable, op->kv_buf, op->kv_buf+op->key_size,
+                                    op->key_size, op->value_size);
+        if (ret < 0){
+            return -1;
+        }
+    }
+
     atomic_store(&txn->state, COMMITED);
     free(commit_buf);
 
@@ -154,11 +165,6 @@ int txn_abort(txn_t *txn){
 
 int txn_free(txn_t **txn){
     if (!txn || !(*txn)){
-        return -1;
-    }
-
-    txn_state_t state = atomic_load(&(*txn)->state);
-    if (state != COMMITED && state != ABORTED){
         return -1;
     }
 

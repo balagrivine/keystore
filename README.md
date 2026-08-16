@@ -15,3 +15,5 @@ Current implementation covers:
 `txn_free` to free all resources(memory) refereced by the transaction
 
 A transaction's entire lifetime **should** be local to only one thread at a time(that is the thread that called `txn_begin`). Opening transactions in one thread and performing transaction operations in different threads introduce subtle concurrency problems, and we currently don't have any synchronization primitives to avoid race conditions.
+
+The engine uses an in-memory hashmap in place of an actual memtable. This is done to keep the implementation simple and constrain the scope to transactions only.

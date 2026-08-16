@@ -1,6 +1,7 @@
 #ifndef __TXN_H__
 #define __TXN_H__
 
+#include "engine.h"
 #include "storage.h"
 #include <stdint.h>
 #include <unistd.h>
@@ -66,6 +67,7 @@ typedef struct txn {
     _Atomic(txn_state_t) state;
     txn_op_t *ops;
     write_ahead_log_t *wal;
+    memtable_t *memtable;
 } txn_t;
 
 /*
@@ -73,9 +75,10 @@ typedef struct txn {
  * initializes a transaction, making it ready for operations
  * @param transaction the transaction
  * @param wal write ahead log for durability
+ * @param memtable the in-memory hashmap to insert transaction ops on commit
  * return 0 on success, -1 on failure
  */
-int txn_begin(txn_t ** transaction, write_ahead_log_t *wal);
+int txn_begin(txn_t ** transaction, write_ahead_log_t *wal, memtable_t *memtable);
 
 /*
  * txn_put
