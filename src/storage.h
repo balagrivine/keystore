@@ -12,9 +12,10 @@
 #endif
 
 #define WAL_FILE_MODE 0644
-#define WAL_RECORD_HEADER_SIZE 8
+#define WAL_RECORD_HEADER_SIZE 16 /* 4-byte payload length + 4-byte checksum + 8-byte lsn */
 #define WAL_RECORD_FOOTER_SIZE 8
 #define WAL_RECORD_SIZE_FIELD_SIZE 4
+#define WAL_RECORD_CHECKSUM_SIZE 4
 #define WAL_RECORD_MAGIC 0x42445442
 #define WAL_RECORD_MAGIC_SIZE 3
 #define WAL_RECORD_IOVECS 3 /* Scatter gather I/O; header, data block, and footer */
@@ -55,9 +56,10 @@ int wal_open(write_ahead_log_t **wal, char *wal_path);
  * @param wal the write ahead log
  * @buf the buffer from which to write from
  * @buf_size the number of bytes that will be written from buf to stable storage
+ * @param lsn a monotonically increasing log sequence number for each log record
  * @return 0 on success, -1 on failure
  */
-int wal_write(write_ahead_log_t *wal, void *buf, uint32_t buf_size);
+int wal_write(write_ahead_log_t *wal, void *buf, uint32_t buf_size, uint64_t lsn);
 
 /*
  * wal_read

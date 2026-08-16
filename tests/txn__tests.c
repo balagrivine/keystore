@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include "../src/txn.h"
 #include "../src/storage.h"
@@ -90,10 +91,80 @@ void test_txn_commit(){
     unlink(wal_path);
 }
 
+void test_txn_abort(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    memtable_t *memtable = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+    assert(memtable_create(&memtable) == 0);
+
+    assert(txn_begin(&txn, wal, memtable) == 0);
+    assert(txn != NULL);
+
+    uint8_t *key = malloc(5);
+    memcpy(key, "hello", 5);
+
+    uint8_t *value = malloc(5);
+    memcpy(value, "world", 5);
+
+    assert(txn_put(txn, key, value, 5, 5) == 0);
+
+    assert(txn_abort(txn) == 0);
+    assert(txn->state == ABORTED);
+
+    // Trying to abort a transaction in one of the below states should fail
+    txn_state_t invalid_states[4] = {COMMITED, COMMITTING, ABORTED, ABORTING};
+
+    for (int state = 0; state < 4; state++){
+        atomic_store(&txn->state, invalid_states[state]);
+        assert(txn_abort(txn) == -1);
+    }
+
+    atomic_store(&txn->state, ABORTED);
+
+    free(key);
+    free(value);
+
+    assert(wal_close(wal) == 0);
+    assert(txn_free(&txn) == 0);
+}
+
+void test_txn_free(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    memtable_t *memtable = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+    assert(memtable_create(&memtable) == 0);
+
+    assert(txn_begin(&txn, wal, memtable) == 0);
+    assert(txn != NULL);
+
+    // Trying to free a transaction that is currently aborting / committing should fail
+    txn_state_t invalid_states[2] = {COMMITTING, ABORTING};
+
+    for (int state = 0; state < 2; state++){
+        atomic_store(&txn->state, invalid_states[state]);
+        assert(txn_free(&txn) == -1);
+    }
+
+    atomic_store(&txn->state, COMMITED);
+
+    assert(wal_close(wal) == 0);
+    assert(txn_free(&txn) == 0);
+
+    unlink(wal_path);
+}
+
 int main(void){
     printf("Running transaction tests...\n");
     test_txn_begin();
     test_txn_put();
     test_txn_commit();
+    test_txn_abort();
+    test_txn_free();
     printf("All tests completed successfully\n");
 }

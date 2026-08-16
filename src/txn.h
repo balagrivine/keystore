@@ -21,7 +21,7 @@ typedef enum txn_op_type{
  */
 typedef enum txn_state{
     ACTIVE = 0,
-    COMITTING = 1,
+    COMMITTING = 1,
     COMMITED = 2,
     ABORTING = 3,
     ABORTED = 4,
@@ -52,6 +52,7 @@ typedef struct txn_op{
  * the caller must invoke txn_free for every successguk txn_begin
  * to avoid memory leak
  * @param txn_id the id uniquely identifying this transaction
+ * @param current_lsn lopg sequence number of ops within this transaction
  * @param ops_capacity size of the space allocated for operations
  * within the transaction
  * @param num_ops number of already recorded operations
@@ -62,6 +63,7 @@ typedef struct txn_op{
  */
 typedef struct txn {
     uint64_t txn_id;
+    uint64_t current_lsn;
     int ops_capacity;
     int num_ops;
     _Atomic(txn_state_t) state;

@@ -9,13 +9,17 @@
 #include "storage.h"
 #include "txn.h"
 
+_Atomic(uint64_t) global_txn_id_sequence = 0;
+_Atomic(uint64_t) global_lsn = 0; /* Global counter for log sequence numbers */
+
 int txn_begin(txn_t **txn, write_ahead_log_t *wal, memtable_t *memtable){
     if (!txn || !wal || !memtable) return -1;
 
     *txn = calloc(1, sizeof(txn_t));
     if (!(*txn)) return -1;
 
-    (*txn)->txn_id++;
+    (*txn)->txn_id = atomic_fetch_add_explicit(&global_txn_id_sequence, 1, memory_order_relaxed);
+    (*txn)->current_lsn = atomic_fetch_add_explicit(&global_lsn, 1, memory_order_relaxed);
 
     (*txn)->num_ops = 0;
     (*txn)->ops_capacity = DEFAULT_TXN_CAPACITY;
@@ -83,12 +87,12 @@ int txn_put(txn_t *txn, uint8_t *key, uint8_t *value, size_t key_size, size_t va
 }
 
 int txn_commit(txn_t *txn){
-    if (!txn || atomic_load(&txn->state) != ACTIVE){
+    if (!txn){
         return -1;
     }
 
     txn_state_t expected = ACTIVE;
-    if (!atomic_compare_exchange_strong(&txn->state, &expected, COMITTING)){
+    if (!atomic_compare_exchange_strong(&txn->state, &expected, COMMITTING)){
         return -1;
     }
 
@@ -122,11 +126,13 @@ int txn_commit(txn_t *txn){
         buf += op->value_size;
     }
 
-    if (wal_write(txn->wal, commit_buf, buf_size) == -1){
+    if (wal_write(txn->wal, commit_buf, buf_size, txn->current_lsn) == -1){
         free(commit_buf);
 
         return -1;
     }
+
+    atomic_store(&txn->state, COMMITED);
 
     for (int i = 0; i < txn->num_ops; i++){
         txn_op_t *op = &txn->ops[i];
@@ -137,7 +143,6 @@ int txn_commit(txn_t *txn){
         }
     }
 
-    atomic_store(&txn->state, COMMITED);
     free(commit_buf);
 
     return 0;
@@ -165,6 +170,11 @@ int txn_abort(txn_t *txn){
 
 int txn_free(txn_t **txn){
     if (!txn || !(*txn)){
+        return -1;
+    }
+
+    txn_state_t state = atomic_load(&(*txn)->state);
+    if (state == ABORTING || state == COMMITTING){
         return -1;
     }
 
