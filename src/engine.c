@@ -33,6 +33,14 @@ int kv_compare(const void *a, const void *b, void *udata){
     }
 }
 
+/* callback function to free data during cleanup */
+static inline void kv_free(void *item){
+    kv_pair *rec = (kv_pair*)item;
+    if (rec && rec->key){
+        free(rec->key);
+    }
+}
+
 int memtable_create(memtable_t **memtable){
     if (!memtable){
         return -1;
@@ -43,7 +51,7 @@ int memtable_create(memtable_t **memtable){
         return -1;
     }
 
-    hashmap_t *data = hashmap_new(sizeof(kv_pair), 0, 0, 0, kv_hash, kv_compare, NULL, NULL);
+    hashmap_t *data = hashmap_new(sizeof(kv_pair), 0, 0, 0, kv_hash, kv_compare, kv_free, NULL);
     if (!data){
         free(*memtable);
         *memtable = NULL;
@@ -72,6 +80,7 @@ int memtable_insert(memtable_t *memtable, uint8_t *key, uint8_t *value, uint32_t
 
     hashmap_set(memtable->data, &record);
     if (hashmap_oom(memtable->data)){
+        free(data);
         return -1;
     }
 
