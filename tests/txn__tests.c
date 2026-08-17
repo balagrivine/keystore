@@ -101,8 +101,24 @@ void test_txn_get(){
     assert(stored_value_size2 == 6);
     assert(memcmp(stored_value, value2, stored_value_size2) == 0);
 
+    /* Read transaction should return the most recent value if the
+     * same key was modified more than once
+     */
+    uint8_t *value3 = malloc(6);
+    memcpy(value3, "world3", 6);
+
+    uint32_t stored_value_size3 = 0;
+
+    assert(txn_put(txn, key, value3, 5, 6) == 0);
+    assert(txn_get(txn, key, 5, &stored_value, &stored_value_size3) == 0);
+    assert(stored_value_size3 == 6);
+    assert(memcmp(stored_value, value2, stored_value_size2) > 0);
+    assert(memcmp(stored_value, value3, stored_value_size3) == 0);
+
     free(key);
     free(value);
+    free(value2);
+    free(stored_value);
 
     assert(wal_close(wal) == 0);
     assert(txn_free(&txn) == 0);
