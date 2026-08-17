@@ -95,6 +95,18 @@ int txn_begin(txn_t ** transaction, write_ahead_log_t *wal, memtable_t *memtable
 int txn_put(txn_t *txn, uint8_t *key, uint8_t *value, size_t key_size, size_t value_size);
 
 /*
+ * txn_get
+ * gets a value associated with the key from an in-memory hashmap
+ * @param an active transaction
+ * @param key the key whose value is going to be fetched
+ * @param key_size size of the key on bytes
+ * @param value address where the value is going to be stored
+ * @param value_size size of the value in bytes
+ * return 0 on success, -1 on failure
+ */
+int txn_get(txn_t *txn, uint8_t *key, uint32_t key_size, uint8_t **value, uint32_t *value_size);
+
+/*
  * txn_commit
  * commits a transaction, making its operation durable in a
  * write ahead log, and make changes made during this

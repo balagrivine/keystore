@@ -86,6 +86,37 @@ int txn_put(txn_t *txn, uint8_t *key, uint8_t *value, size_t key_size, size_t va
     return 0;
 }
 
+int txn_get(txn_t *txn, uint8_t *key, uint32_t key_size, uint8_t **value, uint32_t *value_size){
+    if(!txn || !key || key_size == 0 || !value || !value_size){
+        return -1;
+    }
+
+    if(atomic_load(&txn->state) == ABORTED){
+        return -1;
+    }
+
+    /* Traverse from newest -> oldest ops to find the most recently updated key
+     * within this transaction(read your own writes)
+     */
+    for(int op = txn->num_ops - 1; op >= 0; op--){
+        txn_op_t *txn_op = &txn->ops[op];
+        if (!txn_op){
+            continue;
+        }
+
+        if (memcmp(txn_op->kv_buf, key, key_size) == 0){
+            *value_size = txn_op->value_size;
+            *value = malloc(*value_size);
+            if (!*value) return -1;
+
+            memcpy(*value, txn_op->kv_buf + txn_op->key_size, *value_size);
+            return 0;
+        }
+    }
+
+    return memtable_get(txn->memtable, key, key_size, value, value_size);
+}
+
 int txn_commit(txn_t *txn){
     if (!txn){
         return -1;

@@ -54,6 +54,60 @@ void test_txn_put(){
     assert(txn_free(&txn) == 0);
 }
 
+void test_txn_get(){
+    char *wal_path = "test.wal";
+    write_ahead_log_t *wal = NULL;
+    memtable_t *memtable = NULL;
+    txn_t *txn = NULL;
+
+    assert(wal_open(&wal, wal_path) == 0);
+    assert(memtable_create(&memtable) == 0);
+
+    assert(txn_begin(&txn, wal, memtable) == 0);
+    assert(txn != NULL);
+
+    uint8_t *key = malloc(5);
+    memcpy(key, "hello", 5);
+
+    uint8_t *value = malloc(5);
+    memcpy(value, "world", 5);
+
+    uint8_t *stored_value = NULL;
+    uint32_t stored_value_size = 0;
+    // Trying to get a key that is not in the txn's read/write set or not committed should fail
+    assert(txn_get(txn, key, 5, &stored_value, &stored_value_size) == -1);
+
+    assert(txn_put(txn, key, value, 5, 5) == 0);
+
+    assert(txn_get(txn, key, 5, &stored_value, &stored_value_size) == 0);
+    assert(memcmp(stored_value, value, stored_value_size) == 0);
+
+    /* Transactions should preserve read your own writes consistency
+     * if a transaction is commited, a subsequent read of the key should
+     * first search through the active write-set then fall back to the database
+     */
+    assert(txn_commit(txn) == 0);
+
+    txn = NULL;
+    assert(txn_begin(&txn, wal, memtable) == 0);
+
+    uint8_t *value2 = malloc(6);
+    memcpy(value2, "world2", 6);
+
+    uint32_t stored_value_size2 = 0;
+
+    assert(txn_put(txn, key, value2, 5, 6) == 0);
+    assert(txn_get(txn, key, 5, &stored_value, &stored_value_size2) == 0);
+    assert(stored_value_size2 == 6);
+    assert(memcmp(stored_value, value2, stored_value_size2) == 0);
+
+    free(key);
+    free(value);
+
+    assert(wal_close(wal) == 0);
+    assert(txn_free(&txn) == 0);
+}
+
 void test_txn_commit(){
     char *wal_path = "test.wal";
     write_ahead_log_t *wal = NULL;
@@ -79,7 +133,7 @@ void test_txn_commit(){
 
     uint8_t *stored_value = NULL;
     uint32_t stored_value_size = 0;
-    assert(memtable_get(txn->memtable, key, 5, &stored_value, &stored_value_size) == 0);
+    assert(txn_get(txn, key, 5, &stored_value, &stored_value_size) == 0);
     assert(memcmp(stored_value, value, stored_value_size) == 0);
 
     free(key);
@@ -163,6 +217,7 @@ int main(void){
     printf("Running transaction tests...\n");
     test_txn_begin();
     test_txn_put();
+    test_txn_get();
     test_txn_commit();
     test_txn_abort();
     test_txn_free();
